@@ -8,6 +8,7 @@ godot_version=godot@4.7.2-stable
 project_dir="$repo_dir/godot4"
 cache_dir="$project_dir/.godot"
 sky_import="$project_dir/assets/linear_track_sky.jpg.import"
+track_source="$project_dir/assets/linear_track.glb"
 
 check_updates() {
     pinned=${godot_version#godot@}
@@ -78,20 +79,46 @@ sky_cache_ready() {
     done
 }
 
+track_cache_path() {
+    [ -f "$track_source.import" ] || return 1
+    sed -n 's|^path="res://\(\.godot/imported/linear_track\.glb-[0-9a-f]\{32\}\.scn\)"$|\1|p' "$track_source.import"
+}
+
+track_cache_ready() {
+    [ -n "$1" ] && [ -s "$project_dir/$1" ] || return 1
+    md5_file="$project_dir/${1%.scn}.md5"
+    [ -s "$md5_file" ] || return 1
+    imported_hash=$(sed -n 's/^source_md5="\([0-9a-f]*\)"$/\1/p' "$md5_file") || return 1
+    source_hash=$(md5sum < "$track_source") || return 1
+    [ "$imported_hash" = "${source_hash%% *}" ]
+}
+
 prepare_imports() (
     flock 9
-    if ! sky_cache_ready; then
-        # Godot regenerates missing files but can skip empty ones.
-        for cache_path in "$cache_dir"/imported/linear_track_sky.jpg-*.ctex; do
-            if [ -f "$cache_path" ] && [ ! -s "$cache_path" ]; then
-                rm -f -- "$cache_path"
-            fi
-        done
-        mise exec "$godot_version" -- godot --headless --path "$project_dir" --import
-        if ! sky_cache_ready; then
-            printf '%s\n' 'Godot failed to import both sky texture formats.' >&2
-            exit 1
+    track_cache=$(track_cache_path) || track_cache=
+    if track_cache_ready "$track_cache"; then
+        if sky_cache_ready; then
+            return 0
         fi
+    elif [ -n "$track_cache" ]; then
+        # A missing generated scene forces Godot to reimport even if timestamps match.
+        rm -f -- "$project_dir/$track_cache" "$project_dir/${track_cache%.scn}.md5"
+    fi
+
+    # Godot regenerates missing files but can skip empty ones.
+    for cache_path in "$cache_dir"/imported/linear_track_sky.jpg-*.ctex; do
+        if [ -f "$cache_path" ] && [ ! -s "$cache_path" ]; then
+            rm -f -- "$cache_path"
+        fi
+    done
+    mise exec "$godot_version" -- godot --headless --path "$project_dir" --import
+    if ! sky_cache_ready; then
+        printf '%s\n' 'Godot failed to import both sky texture formats.' >&2
+        exit 1
+    fi
+    if ! track_cache_ready "$(track_cache_path)"; then
+        printf '%s\n' 'Godot failed to import the current linear track model.' >&2
+        exit 1
     fi
 )
 
