@@ -9,6 +9,23 @@ project_dir="$repo_dir/godot4"
 cache_dir="$project_dir/.godot"
 sky_import="$project_dir/assets/linear_track_sky.jpg.import"
 
+check_updates() {
+    pinned=${godot_version#godot@}
+    releases=$(mise ls-remote "godot@${pinned%%.*}") || return $?
+    latest=$(printf '%s\n' "$releases" | grep -Ex '[0-9]+(\.[0-9]+)+-stable' | sort -V | tail -n 1)
+    if [ -z "$latest" ]; then
+        printf 'mise returned no stable Godot %s releases.\n' "${pinned%%.*}" >&2
+        return 1
+    fi
+    if [ "$pinned" = "$latest" ]; then
+        printf 'Godot %s is up to date.\n' "$pinned"
+    elif printf '%s\n' "$pinned" "$latest" | sort -VC; then
+        printf 'Godot update available: %s -> %s\n' "$pinned" "$latest"
+    else
+        printf 'Pinned Godot %s is newer than the latest release listed by mise (%s).\n' "$pinned" "$latest"
+    fi
+}
+
 # Keep Godot arguments in order, including its user arguments after -- or ++.
 argument_mode=options
 unset renderer
@@ -18,6 +35,10 @@ for argument do
         value:*)
             renderer=$argument
             argument_mode=options
+            ;;
+        options:--check-updates)
+            check_updates
+            exit
             ;;
         options:--renderer)
             renderer=

@@ -25,6 +25,12 @@ mise install godot@4.7.2-stable
 mise exec godot@4.7.2-stable -- godot --version
 ```
 
+To check whether mise lists a newer stable Godot 4 release than the launcher uses, run this from the repository root. The command reports the result and exits without installing or launching Godot.
+
+```sh
+./run-godot.sh --check-updates
+```
+
 ## Run the demo
 
 From the repository root, run the launcher to start the linear-track demo. It imports the project assets on a fresh checkout or when either the S3TC or ETC2 sky texture is missing from the cache. It passes any extra arguments to Godot.
